@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Caption Studio</title>
+<style>
+  :root{
+    --bg:#0e0e12;
+    --panel:#17171d;
+    --panel2:#1f1f27;
+    --line:#2a2a34;
+    --accent:#ff5b45;
+    --accent2:#ffb454;
+    --text:#f2f1ee;
+    --muted:#8b8b98;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;}
+  h1,h2,h3{font-family:Georgia,"Times New Roman",serif;margin:0;}
+  .app{max-width:520px;margin:0 auto;padding:14px 14px 60px;}
+  header{display:flex;align-items:baseline;justify-content:space-between;padding:10px 2px 18px;border-bottom:1px solid var(--line);margin-bottom:16px;}
+  header h1{font-size:22px;letter-spacing:0.3px;}
+  header span{color:var(--accent);}
+  header small{color:var(--muted);font-size:11px;display:block;margin-top:2px;font-family:inherit;}
+
+  .section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px;}
+  .section-title{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;color:var(--accent2);margin-bottom:10px;font-weight:600;}
+
+  .dropzone{border:1.5px dashed var(--line);border-radius:10px;padding:26px 10px;text-align:center;color:var(--muted);font-size:14px;cursor:pointer;transition:.15s;}
+  .dropzone:active{background:var(--panel2);}
+  input[type=file]{display:none;}
+
+  textarea{width:100%;min-height:110px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px;font-size:14px;line-height:1.5;resize:vertical;font-family:inherit;}
+  textarea:focus{outline:1px solid var(--accent);}
+
+  .btn{display:inline-block;background:var(--accent);color:#12100e;border:none;border-radius:10px;padding:11px 16px;font-size:14px;font-weight:700;cursor:pointer;width:100%;text-align:center;}
+  .btn:active{opacity:.85;}
+  .btn.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line);}
+  .btn.small{width:auto;padding:7px 12px;font-size:12px;}
+  .btn:disabled{opacity:.4;}
+
+  .row{display:flex;gap:8px;}
+  .row > *{flex:1;}
+
+  #stage-wrap{position:relative;width:100%;background:#000;border-radius:10px;overflow:hidden;touch-action:none;}
+  video{width:100%;display:block;}
+  #cap-box{position:absolute;left:0;top:0;cursor:grab;user-select:none;padding:4px 8px;white-space:pre-wrap;max-width:92%;line-height:1.25;text-align:center;transform:translate(-50%,-50%);}
+  #cap-box:active{cursor:grabbing;}
+  #cap-box.empty{display:none;}
+  #drag-hint{position:absolute;bottom:6px;left:6px;font-size:10px;color:#fff9;background:#0007;padding:3px 7px;border-radius:6px;pointer-events:none;}
+
+  .style-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  label{font-size:11px;color:var(--muted);display:block;margin-bottom:4px;}
+  select,input[type=number]{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px;font-size:13px;}
+  input[type=range]{width:100%;}
+  input[type=color]{width:100%;height:34px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:2px;}
+  .toggle-row{display:flex;gap:8px;margin-top:10px;}
+  .toggle{flex:1;text-align:center;padding:8px;border-radius:8px;background:var(--panel2);border:1px solid var(--line);font-size:12px;cursor:pointer;color:var(--muted);}
+  .toggle.on{background:var(--accent);color:#12100e;border-color:var(--accent);font-weight:700;}
+
+  .cap-item{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px;margin-bottom:8px;}
+  .cap-item textarea{min-height:44px;font-size:13px;margin-bottom:6px;}
+  .cap-item .times{display:flex;gap:8px;align-items:center;}
+  .cap-item .times label{margin:0;white-space:nowrap;}
+  .cap-item .times input{width:100%;}
+
+  #export-status{font-size:12px;color:var(--muted);margin-top:10px;text-align:center;min-height:16px;}
+  #export-bar{height:6px;background:var(--panel2);border-radius:4px;overflow:hidden;margin-top:8px;display:none;}
+  #export-bar-fill{height:100%;width:0%;background:var(--accent);transition:width .1s linear;}
+  #download-link{display:none;margin-top:10px;}
+
+  .muted-note{font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.5;}
+  .step-badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;background:var(--accent);color:#12100e;border-radius:50%;font-size:11px;font-weight:800;margin-right:6px;}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <div>
+      <h1>Caption <span>Studio</span></h1>
+      <small>video → apna transcript → style → drag → export</small>
+    </div>
+  </header>
+
+  <!-- STEP 1: UPLOAD -->
+  <div class="section">
+    <div class="section-title"><span class="step-badge">1</span>Video Upload Karein</div>
+    <div class="dropzone" id="dropzone">📹 Tap kar ke video select karein<br><span style="font-size:11px;">MP4 / MOV — 2 se 60 min tak chalega</span></div>
+    <input type="file" id="video-input" accept="video/*">
+  </div>
+
+  <!-- STEP 2: TRANSCRIPT -->
+  <div class="section" id="transcript-section" style="display:none;">
+    <div class="section-title"><span class="step-badge">2</span>Transcript Paste Karein</div>
+    <textarea id="transcript-input" placeholder="Poori transcript yahan paste ya type karein... (jaise: Aaj hum baat karenge ek zabardast topic pe...)"></textarea>
+    <div class="muted-note">Tool ise chunks mein tor kar video ki length ke hisaab se timing khud laga dega. Har chunk ka time neeche adjust kar sakte hain.</div>
+    <div style="height:10px;"></div>
+    <button class="btn" id="generate-btn">Captions Generate Karein →</button>
+  </div>
+
+  <!-- STEP 3: PREVIEW + STYLE + DRAG -->
+  <div class="section" id="stage-section" style="display:none;">
+    <div class="section-title"><span class="step-badge">3</span>Preview — Caption ko Drag Kar ke Set Karein</div>
+    <div id="stage-wrap">
+      <video id="video" playsinline muted></video>
+      <div id="cap-box" class="empty">Caption yahan dikhega</div>
+      <div id="drag-hint">👆 Hold + drag</div>
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <button class="btn secondary small" id="play-btn">▶ Play/Pause</button>
+    </div>
+  </div>
+
+  <!-- STEP 4: STYLE -->
+  <div class="section" id="style-section" style="display:none;">
+    <div class="section-title"><span class="step-badge">4</span>Caption Style</div>
+    <div class="style-grid">
+      <div>
+        <label>Font</label>
+        <select id="font-family">
+          <option value="Arial, sans-serif">Arial</option>
+          <option value="'Impact','Arial Narrow',sans-serif">Impact</option>
+          <option value="Georgia, serif">Georgia</option>
+          <option value="'Courier New', monospace">Courier</option>
+          <option value="Verdana, sans-serif">Verdana</option>
+          <option value="'Comic Sans MS', cursive">Comic Sans</option>
+        </select>
+      </div>
+      <div>
+        <label>Size: <span id="font-size-val">32</span>px</label>
+        <input type="range" id="font-size" min="14" max="80" value="32">
+      </div>
+      <div>
+        <label>Text Color</label>
+        <input type="color" id="text-color" value="#ffffff">
+      </div>
+      <div>
+        <label>Background</label>
+        <input type="color" id="bg-color" value="#000000">
+      </div>
+      <div>
+        <label>Background Opacity: <span id="bg-opacity-val">55</span>%</label>
+        <input type="range" id="bg-opacity" min="0" max="100" value="55">
+      </div>
+      <div>
+        <label>Outline Color</label>
+        <input type="color" id="outline-color" value="#000000">
+      </div>
+    </div>
+    <div class="toggle-row">
+      <div class="toggle on" id="toggle-bold">Bold</div>
+      <div class="toggle on" id="toggle-outline">Outline</div>
+      <div class="toggle" id="toggle-uppercase">UPPERCASE</div>
+    </div>
+  </div>
+
+  <!-- STEP 5: TIMING LIST -->
+  <div class="section" id="timing-section" style="display:none;">
+    <div class="section-title"><span class="step-badge">5</span>Caption Text &amp; Timing (chahe to adjust karein)</div>
+    <div id="caps-list"></div>
+  </div>
+
+  <!-- STEP 6: EXPORT -->
+  <div class="section" id="export-section" style="display:none;">
+    <div class="section-title"><span class="step-badge">6</span>Final Video Banayein</div>
+    <button class="btn" id="export-btn">⬇ Video Export Karein</button>
+    <div id="export-bar"><div id="export-bar-fill"></div></div>
+    <div id="export-status"></div>
+    <a id="download-link" class="btn secondary" download="captioned-video.webm">✅ Video Download Karein</a>
+    <div class="muted-note">Export puri video ko real-time mein render karta hai (jitni video lambi, utna hi time lagega). Output .webm format mein milega jo VLC/Chrome/CapCut sab mein chal jata hai.</div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const dropzone = $('dropzone'), videoInput = $('video-input'), video = $('video');
+  const stageWrap = $('stage-wrap'), capBox = $('cap-box');
+  const transcriptSection = $('transcript-section'), transcriptInput = $('transcript-input'), generateBtn = $('generate-btn');
+  const stageSection = $('stage-section'), styleSection = $('style-section'), timingSection = $('timing-section'), exportSection = $('export-section');
+  const capsList = $('caps-list'), playBtn = $('play-btn');
+  const exportBtn = $('export-btn'), exportBar = $('export-bar'), exportBarFill = $('export-bar-fill'), exportStatus = $('export-status'), downloadLink = $('download-link');
+
+  let captions = []; // {text, start, end}
+  let style = { font: "Arial, sans-serif", size: 32, color: "#ffffff", bg: "#000000", bgOpacity: 55, outline: "#000000", bold: true, outlineOn: true, uppercase: false };
+  let pos = { x: 50, y: 85 }; // percent, center-anchored
+
+  dropzone.addEventListener('click', () => videoInput.click());
+  videoInput.addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const url = URL.createObjectURL(f);
+    video.src = url;
+    video.load();
+    dropzone.textContent = "✅ " + f.name;
+    transcriptSection.style.display = 'block';
+    transcriptSection.scrollIntoView({behavior:'smooth', block:'start'});
+  });
+
+  // --- caption splitting ---
+  function splitTranscript(text, duration){
+    const words = text.trim().split(/\s+/).filter(Boolean);
+    if (!words.length || !duration) return [];
+    const chunkSize = 5;
+    const chunks = [];
+    for (let i=0;i<words.length;i+=chunkSize){
+      chunks.push(words.slice(i, i+chunkSize).join(' '));
+    }
+    const totalWords = words.length;
+    let wCount = 0;
+    const result = [];
+    let tCursor = 0;
+    for (const c of chunks){
+      const cw = c.split(/\s+/).length;
+      const start = tCursor;
+      const share = cw/totalWords*duration;
+      const end = Math.min(duration, start+share);
+      result.push({text: c, start: +start.toFixed(2), end: +end.toFixed(2)});
+      tCursor = end;
+    }
+    return result;
+  }
+
+  generateBtn.addEventListener('click', () => {
+    const txt = transcriptInput.value.trim();
+    if (!txt){ alert('Pehle transcript paste karein'); return; }
+    function proceed(){
+      const dur = video.duration || 0;
+      if (!dur){ alert('Video load ho rahi hai, 1-2 second ruk kar dobara try karein'); return; }
+      captions = splitTranscript(txt, dur);
+      renderCapsList();
+      stageSection.style.display = 'block';
+      styleSection.style.display = 'block';
+      timingSection.style.display = 'block';
+      exportSection.style.display = 'block';
+      capBox.classList.remove('empty');
+      updatePosVisual();
+      stageSection.scrollIntoView({behavior:'smooth', block:'start'});
+    }
+    if (video.readyState >= 1) proceed();
+    else video.addEventListener('loadedmetadata', proceed, {once:true});
+  });
+
+  // --- timing list UI ---
+  function fmt(t){ return t.toFixed(2); }
+  function renderCapsList(){
+    capsList.innerHTML = '';
+    captions.forEach((c, i) => {
+      const div = document.createElement('div');
+      div.className = 'cap-item';
+      div.innerHTML = `
+        <textarea data-i="${i}" class="cap-text">${c.text}</textarea>
+        <div class="times">
+          <label>Start</label><input type="number" step="0.1" class="cap-start" data-i="${i}" value="${fmt(c.start)}">
+          <label>End</label><input type="number" step="0.1" class="cap-end" data-i="${i}" value="${fmt(c.end)}">
+        </div>`;
+      capsList.appendChild(div);
+    });
+    capsList.querySelectorAll('.cap-text').forEach(el => el.addEventListener('input', e => {
+      captions[+e.target.dataset.i].text = e.target.value;
+    }));
+    capsList.querySelectorAll('.cap-start').forEach(el => el.addEventListener('change', e => {
+      captions[+e.target.dataset.i].start = parseFloat(e.target.value)||0;
+    }));
+    capsList.querySelectorAll('.cap-end').forEach(el => el.addEventListener('change', e => {
+      captions[+e.target.dataset.i].end = parseFloat(e.target.value)||0;
+    }));
+  }
+
+  // --- style controls ---
+  function applyCapBoxStyle(){
+    capBox.style.fontFamily = style.font;
+    capBox.style.fontSize = style.size + 'px';
+    capBox.style.color = style.color;
+    capBox.style.fontWeight = style.bold ? '800' : '400';
+    capBox.style.textTransform = style.uppercase ? 'uppercase' : 'none';
+    const bgAlpha = style.bgOpacity/100;
+    const bgc = hexToRgba(style.bg, bgAlpha);
+    capBox.style.background = bgc;
+    capBox.style.borderRadius = '6px';
+    if (style.outlineOn){
+      capBox.style.textShadow = [
+        `-1.5px -1.5px 0 ${style.outline}`, `1.5px -1.5px 0 ${style.outline}`,
+        `-1.5px 1.5px 0 ${style.outline}`, `1.5px 1.5px 0 ${style.outline}`,
+        `0 0 6px ${style.outline}`
+      ].join(',');
+    } else {
+      capBox.style.textShadow = 'none';
+    }
+  }
+  function hexToRgba(hex, a){
+    const v = hex.replace('#','');
+    const r = parseInt(v.substring(0,2),16), g = parseInt(v.substring(2,4),16), b = parseInt(v.substring(4,6),16);
+    return `rgba(${r},${g},${b},${a})`;
+  }
+
+  $('font-family').addEventListener('change', e => { style.font = e.target.value; applyCapBoxStyle(); });
+  $('font-size').addEventListener('input', e => { style.size = +e.target.value; $('font-size-val').textContent = style.size; applyCapBoxStyle(); });
+  $('text-color').addEventListener('input', e => { style.color = e.target.value; applyCapBoxStyle(); });
+  $('bg-color').addEventListener('input', e => { style.bg = e.target.value; applyCapBoxStyle(); });
+  $('bg-opacity').addEventListener('input', e => { style.bgOpacity = +e.target.value; $('bg-opacity-val').textContent = style.bgOpacity; applyCapBoxStyle(); });
+  $('outline-color').addEventListener('input', e => { style.outline = e.target.value; applyCapBoxStyle(); });
+  $('toggle-bold').addEventListener('click', e => { style.bold = !style.bold; e.target.classList.toggle('on', style.bold); applyCapBoxStyle(); });
+  $('toggle-outline').addEventListener('click', e => { style.outlineOn = !style.outlineOn; e.target.classList.toggle('on', style.outlineOn); applyCapBoxStyle(); });
+  $('toggle-uppercase').addEventListener('click', e => { style.uppercase = !style.uppercase; e.target.classList.toggle('on', style.uppercase); applyCapBoxStyle(); });
+  applyCapBoxStyle();
+
+  // --- drag to position ---
+  let dragging = false;
+  function pointFromEvent(e){
+    const t = e.touches ? e.touches[0] : e;
+    const r = stageWrap.getBoundingClientRect();
+    let x = (t.clientX - r.left)/r.width*100;
+    let y = (t.clientY - r.top)/r.height*100;
+    x = Math.max(2, Math.min(98, x));
+    y = Math.max(4, Math.min(96, y));
+    return {x,y};
+  }
+  function updatePosVisual(){
+    capBox.style.left = pos.x + '%';
+    capBox.style.top = pos.y + '%';
+  }
+  capBox.addEventListener('mousedown', () => dragging = true);
+  capBox.addEventListener('touchstart', () => dragging = true, {passive:true});
+  window.addEventListener('mousemove', e => { if(dragging){ pos = pointFromEvent(e); updatePosVisual(); }});
+  window.addEventListener('touchmove', e => { if(dragging){ pos = pointFromEvent(e); updatePosVisual(); e.preventDefault(); }}, {passive:false});
+  window.addEventListener('mouseup', () => dragging = false);
+  window.addEventListener('touchend', () => dragging = false);
+
+  // --- preview sync ---
+  function currentCaption(t){
+    return captions.find(c => t >= c.start && t <= c.end);
+  }
+  video.addEventListener('timeupdate', () => {
+    const c = currentCaption(video.currentTime);
+    capBox.textContent = c ? c.text : '';
+    capBox.style.opacity = c ? '1' : '0';
+  });
+  playBtn.addEventListener('click', () => { video.muted = false; if (video.paused) video.play(); else video.pause(); });
+
+  // --- export via canvas + MediaRecorder ---
+  exportBtn.addEventListener('click', async () => {
+    if (!captions.length){ alert('Pehle captions generate karein'); return; }
+    exportBtn.disabled = true;
+    exportBar.style.display = 'block';
+    exportStatus.textContent = 'Render ho raha hai... video ko pause na karein';
+    downloadLink.style.display = 'none';
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth || 720;
+    canvas.height = video.videoHeight || 1280;
+    const ctx = canvas.getContext('2d');
+
+    let audioTrack = null;
+    try {
+      const vs = video.captureStream ? video.captureStream() : video.mozCaptureStream();
+      const at = vs.getAudioTracks();
+      if (at.length) audioTrack = at[0];
+    } catch(err){}
+
+    const canvasStream = canvas.captureStream(30);
+    if (audioTrack) canvasStream.addTrack(audioTrack);
+
+    let mime = 'video/webm;codecs=vp9,opus';
+    if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm;codecs=vp8,opus';
+    if (!MediaRecorder.isTypeSupported(mime)) mime = 'video/webm';
+
+    const recorder = new MediaRecorder(canvasStream, {mimeType: mime, videoBitsPerSecond: 6000000});
+    const chunks = [];
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+
+    function drawFrame(){
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const c = currentCaption(video.currentTime);
+      if (c){
+        let txt = style.uppercase ? c.text.toUpperCase() : c.text;
+        const scale = canvas.width / stageWrap.clientWidth;
+        const fs = style.size * scale;
+        ctx.font = (style.bold ? '800 ' : '400 ') + fs + 'px ' + style.font;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const px = canvas.width * (pos.x/100);
+        const py = canvas.height * (pos.y/100);
+
+        const metrics = ctx.measureText(txt);
+        const padX = 14*scale, padY = 10*scale;
+        const boxW = metrics.width + padX*2;
+        const boxH = fs*1.3 + padY*2;
+        ctx.fillStyle = hexToRgba(style.bg, style.bgOpacity/100);
+        roundRect(ctx, px-boxW/2, py-boxH/2, boxW, boxH, 8*scale);
+        ctx.fill();
+
+        if (style.outlineOn){
+          ctx.lineWidth = 3*scale;
+          ctx.strokeStyle = style.outline;
+          ctx.strokeText(txt, px, py);
+        }
+        ctx.fillStyle = style.color;
+        ctx.fillText(txt, px, py);
+      }
+    }
+    function roundRect(ctx,x,y,w,h,r){
+      ctx.beginPath();
+      ctx.moveTo(x+r,y);
+      ctx.arcTo(x+w,y,x+w,y+h,r);
+      ctx.arcTo(x+w,y+h,x,y+h,r);
+      ctx.arcTo(x,y+h,x,y,r);
+      ctx.arcTo(x,y,x+w,y,r);
+      ctx.closePath();
+    }
+
+    let raf;
+    function loop(){
+      drawFrame();
+      const pct = Math.min(100, (video.currentTime/video.duration*100)||0);
+      exportBarFill.style.width = pct+'%';
+      exportStatus.textContent = 'Render ho raha hai... ' + Math.round(pct) + '%';
+      if (!video.ended && !video.paused){
+        raf = requestAnimationFrame(loop);
+      }
+    }
+
+    video.currentTime = 0;
+    video.muted = false;
+    await new Promise(res => { video.onseeked = res; });
+    video.onseeked = null;
+
+    recorder.start(250);
+    await video.play();
+    loop();
+
+    video.onended = () => {
+      cancelAnimationFrame(raf);
+      recorder.stop();
+    };
+
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, {type:'video/webm'});
+      const url = URL.createObjectURL(blob);
+      downloadLink.href = url;
+      downloadLink.style.display = 'block';
+      exportStatus.textContent = '✅ Tayyar hai! Neeche download button dabayein.';
+      exportBarFill.style.width = '100%';
+      exportBtn.disabled = false;
+      video.muted = true;
+    };
+  });
+
+})();
+</script>
+</body>
+</html>
